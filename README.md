@@ -4,7 +4,7 @@ Live telemetry dashboard for **Assetto Corsa Competizione**. A server on the
 Windows gaming PC reads ACC telemetry and streams it over the LAN to a native
 Android app, which finds the PC automatically.
 
-> Status: **planning / scaffolding**. Server work starts next.
+> Status: server milestones 1-4 implemented (tyre temps/pressures, mock mode, 30 Hz WebSocket, discovery). Untested against real ACC and Android yet.
 
 ## Decisions
 
@@ -91,4 +91,15 @@ AccClientServerAndroidWindows/
 
 ## Development
 
-Commands will be documented here once `server/` exists.
+```powershell
+cd server
+python -m venv .venv
+.venv\Scripts\pip install -e ".[dev]"
+.venv\Scripts\python -m pytest                       # tests
+.venv\Scripts\python -m accdash_server.main --mock   # fake telemetry, no ACC
+.venv\Scripts\python -m accdash_server.main          # real ACC shared memory
+.venv\Scripts\python ..\tools\mock_client.py         # print rate/latency/tyres
+```
+
+Env overrides: `ACCDASH_PORT` (8765), `ACCDASH_RATE_HZ` (30), `ACCDASH_MOCK=1`.
+Protocol: [docs/protocol.md](docs/protocol.md).
