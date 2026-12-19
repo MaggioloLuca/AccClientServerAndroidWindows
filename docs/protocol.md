@@ -19,6 +19,21 @@
 }
 ```
 
+- `env` (optional): `{"air_c": 24.1, "track_c": 31.0}`, from shared memory.
+- `laps` (optional, only while ACC's Broadcasting API is connected and the player's car is updating):
+  ```json
+  "laps": {
+    "delta_ms": -123,
+    "number": 4,
+    "current":      {"ms": 45123, "splits": [29100, null, null], "invalid": false},
+    "last":         {"ms": 89950, "splits": [29200, 31900, 28850], "invalid": false},
+    "best":         {"ms": 88800, "splits": [29000, 31500, 28300], "invalid": false},
+    "session_best": {"ms": 88100, "splits": [28700, 31200, 28200], "invalid": false}
+  }
+  ```
+  `best` is the player's best lap of the session, `session_best` the fastest lap of any car.
+  `splits` are sector times in ms (null = not completed yet); any lap object may be `null`.
+  `delta_ms` is the live delta to `best` (negative = faster). All times are milliseconds.
 - `status`: `live` | `paused` | `replay` | `off` (ACC not running or in menu; `tyres` is then absent).
 - `flag`: `none` | `blue` | `yellow` | `black` | `white` | `checkered` | `penalty` | `green` | `orange` (ACC graphics page).
 - `t`: server Unix time in seconds; `seq` increments per frame.

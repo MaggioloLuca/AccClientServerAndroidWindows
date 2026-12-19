@@ -15,6 +15,7 @@ def telemetry_frame(
     pressure_psi: list[float] | None,
     core_temp_c: list[float] | None,
     flag: str = "none",
+    env: tuple[float, float] | None = None,
 ) -> dict[str, Any]:
     """status: 'live' | 'paused' | 'replay' | 'off' (ACC not running / in menu)."""
     frame: dict[str, Any] = {
@@ -25,6 +26,8 @@ def telemetry_frame(
         "status": status,
         "flag": flag,
     }
+    if env is not None:
+        frame["env"] = {"air_c": round(env[0], 1), "track_c": round(env[1], 1)}
     if pressure_psi is not None and core_temp_c is not None:
         frame["tyres"] = {
             w: {"pressure_psi": round(p, 2), "core_temp_c": round(t, 1)}

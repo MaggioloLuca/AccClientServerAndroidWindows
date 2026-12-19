@@ -16,24 +16,39 @@ from .net.discovery import Discovery, local_ipv4_addresses
 
 
 def create_app(cfg: Config) -> FastAPI:
+    extras = None
     if cfg.mock:
-        from .mock.source import MockSource
-        source = MockSource()
+        from .mock.source import MockLaps, MockSource
+        source, extras = MockSource(), MockLaps()
     else:
         from .acc.shared_memory import SharedMemorySource
         source = SharedMemorySource()
-    hub = Hub(source, cfg.rate_hz)
+    hub = Hub(source, cfg.rate_hz, extras)
     discovery = Discovery(cfg)
 
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI):
         task = asyncio.create_task(hub.run())
+        bc_task = None
+        if not cfg.mock:
+            try:
+                from .acc import broadcasting
+                port = int(cfg.acc_udp_port) if cfg.acc_udp_port else None
+                hub.extras, bc_task = await broadcasting.start_client(
+                    cfg.acc_host, port, cfg.acc_password or None)
+            except Exception as exc:  # lap data is optional; tyres/flags still work
+                print(f"[warn] lap data disabled (broadcasting): {exc!r}")
         try:
             await discovery.start()
         except Exception as exc:  # discovery is best-effort; the server still works by IP
             print(f"[warn] discovery failed: {exc!r}")
         yield
         task.cancel()
+        if bc_task:
+            bc_task.cancel()
+            await asyncio.gather(bc_task, return_exceptions=True)
+            if hub.extras.transport:
+                hub.extras.transport.close()
         await discovery.stop()
         source.close()
 

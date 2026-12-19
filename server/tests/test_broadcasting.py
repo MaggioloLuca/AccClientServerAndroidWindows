@@ -1,0 +1,115 @@
+import json
+import struct
+import time
+
+from accdash_server.acc import broadcasting as bc
+from accdash_server.acc import structs
+
+
+def pack_str(s: str) -> bytes:
+    b = s.encode()
+    return struct.pack("<H", len(b)) + b
+
+
+def pack_lap(ms, splits, invalid=False, car=3) -> bytes:
+    return (struct.pack("<iHHB", ms, car, 0, len(splits))
+            + b"".join(struct.pack("<i", s) for s in splits)
+            + struct.pack("<BBBB", invalid, 1, 0, 0))
+
+
+def car_update(car, delta, best, last, current, laps=4) -> bytes:
+    return (struct.pack("<BHHBBfffBHHHHfi", 3, car, 0, 1, 5, 0, 0, 0, 1, 120, 2, 1, 500, 0.4, delta)
+            + best + last + current + struct.pack("<H", laps))
+
+
+def realtime_update(focused, replay=False) -> bytes:
+    b = struct.pack("<BHHBBffi", 2, 1, 1, 10, 3, 1000.0, 2000.0, focused)
+    b += pack_str("set1") + pack_str("cam")
+    b += struct.pack("<B", replay) + (struct.pack("<ff", 1, 2) if replay else b"")
+    b += struct.pack("<fBBBBB", 40000.0, 24, 31, 0, 0, 0)
+    return b + pack_lap(88100, [28700, 31200, 28200])
+
+
+def test_struct_offsets_env():
+    assert structs.SPageFilePhysics.airTemp.offset == 288
+    assert structs.SPageFilePhysics.roadTemp.offset == 292
+
+
+def test_lap_maxint_becomes_none():
+    lap = bc.read_lap(bc.Reader(pack_lap(bc.INT_MAX, [29000, bc.INT_MAX])))
+    assert lap == {"ms": None, "splits": [29000, None, None], "invalid": False}
+    assert bc.lap_to_wire({"ms": None, "splits": [None] * 3, "invalid": False}) is None
+
+
+def test_realtime_update_with_and_without_replay():
+    for replay in (False, True):
+        u = bc.parse_realtime_update(realtime_update(7, replay))
+        assert u["focused"] == 7 and (u["ambient_c"], u["track_c"]) == (24, 31)
+        assert u["session_best"]["splits"] == [28700, 31200, 28200]
+
+
+def test_car_update():
+    best = pack_lap(88800, [29000, 31500, 28300])
+    last = pack_lap(89950, [29200, 31900, 28850])
+    cur = pack_lap(45000, [29100, bc.INT_MAX, bc.INT_MAX])
+    data = car_update(7, -123, best, last, cur)
+    assert bc.parse_car_index(data) == 7
+    u = bc.parse_car_update(data)
+    assert u["delta_ms"] == -123 and u["laps"] == 4
+    assert u["best"]["ms"] == 88800
+    assert u["current"]["splits"] == [29100, None, None]
+
+
+class FakeTransport:
+    def __init__(self):
+        self.sent = []
+
+    def sendto(self, data, addr):
+        self.sent.append(data)
+
+
+def make_client():
+    c = bc.BroadcastClient("127.0.0.1", 9000, "pw")
+    c.transport = FakeTransport()
+    return c
+
+
+def test_client_filters_focused_car_and_snapshots():
+    c = make_client()
+    lap = pack_lap(1000, [500, bc.INT_MAX, bc.INT_MAX])
+    c.datagram_received(realtime_update(7), None)
+    c.datagram_received(car_update(2, 999, lap, lap, lap), None)  # other car: ignored
+    assert c.snapshot() == {}
+    c.datagram_received(car_update(7, -50, lap, lap, lap), None)
+    laps = c.snapshot()["laps"]
+    assert laps["delta_ms"] == -50 and laps["session_best"]["ms"] == 88100
+    c._car_t -= 5  # data goes stale
+    assert c.snapshot() == {}
+
+
+def test_registration_result():
+    c = make_client()
+    ok = struct.pack("<BiBB", 1, 42, 1, 0) + pack_str("")
+    c.datagram_received(ok, None)
+    assert c.state == "connected" and c.connection_id == 42
+    assert c.transport.sent[-1] == struct.pack("<Bi", 10, 42)
+    bad = struct.pack("<BiBB", 1, -1, 0, 1) + pack_str("Wrong password")
+    c.datagram_received(bad, None)
+    assert c.state == "rejected" and c.connection_id is None
+
+
+def test_register_packet_layout():
+    p = bc.register_packet("me", "pw", 50)
+    assert p[:2] == bytes([1, 4])
+    assert struct.unpack_from("<i", p, 2 + 2 + 2 + 2 + 2)[0] == 50
+
+
+def test_read_utf16_broadcasting_json(tmp_path):
+    data = {"updListenerPort": 9000, "connectionPassword": "x", "commandPassword": ""}
+    f = tmp_path / "broadcasting.json"
+    f.write_bytes(json.dumps(data).encode("utf-16"))
+    assert bc.read_broadcasting_json(f) == data
+    f.write_bytes(json.dumps(data).encode("utf-16-le"))
+    assert bc.read_broadcasting_json(f) == data
+    f.write_text(json.dumps(data), encoding="utf-8")
+    assert bc.read_broadcasting_json(f) == data

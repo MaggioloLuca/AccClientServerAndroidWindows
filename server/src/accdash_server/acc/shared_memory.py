@@ -81,4 +81,5 @@ class SharedMemorySource:
         return telemetry_frame(
             self._seq, status, list(p.wheelsPressure), list(p.tyreCoreTemperature),
             structs.FLAGS.get(gfx.flag, "none"),
+            (p.airTemp, p.roadTemp),
         )

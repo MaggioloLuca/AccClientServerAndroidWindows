@@ -66,6 +66,11 @@ AccClientServerAndroidWindows/
 └── tools/                 # mock_client.py, session recorder
 ```
 
+> **Not yet tested against real ACC:** ambient/track temperature (`env`) and lap data
+> (`laps`: current/last/best/session-best with sector splits, delta). They are covered by
+> unit tests built from the documented protocol only. Verify with `tools/acc_probe.py`
+> while driving, and compare with the in-game HUD. The app does not display them yet.
+
 ## Milestones
 
 1. **Server MVP**: read tyre temps/pressures from ACC shared memory, print to console.
@@ -102,6 +107,13 @@ python -m venv .venv
 .venv\Scripts\python -m accdash_server.main          # real ACC shared memory
 .venv\Scripts\python ..\tools\mock_client.py         # print rate/latency/tyres
 ```
+
+Verify lap/temperature data against the game (run while driving):
+`server\.venv\Scripts\python tools\acc_probe.py`
+
+Lap data uses ACC's Broadcasting API; host/port/password are read from your own
+`Documents\Assetto Corsa Competizione\Config\broadcasting.json` (override with
+`ACCDASH_ACC_HOST`, `ACCDASH_ACC_UDP_PORT`, `ACCDASH_ACC_PASSWORD`).
 
 Env overrides: `ACCDASH_PORT` (8765), `ACCDASH_RATE_HZ` (30), `ACCDASH_MOCK=1`.
 Protocol: [docs/protocol.md](docs/protocol.md).

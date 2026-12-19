@@ -16,6 +16,9 @@ class Config:
     rate_hz: float = float(_env("RATE_HZ", "30"))
     mock: bool = _env("MOCK", "0") == "1"
     beacon_port: int = int(_env("BEACON_PORT", "47800"))
+    acc_host: str = _env("ACC_HOST", "127.0.0.1")
+    acc_udp_port: str = _env("ACC_UDP_PORT", "")  # empty = use broadcasting.json
+    acc_password: str = _env("ACC_PASSWORD", "")  # empty = use broadcasting.json
     service_name: str = _env("NAME", "ACC Dashboard")
 
 

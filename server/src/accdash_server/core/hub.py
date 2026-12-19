@@ -15,8 +15,9 @@ class Source(Protocol):
 
 
 class Hub:
-    def __init__(self, source: Source, rate_hz: float) -> None:
+    def __init__(self, source: Source, rate_hz: float, extras=None) -> None:
         self.source = source
+        self.extras = extras  # object with snapshot() -> dict merged into every frame
         self.period = 1.0 / rate_hz
         self.clients: set[WebSocket] = set()
         self.latest: dict | None = None
@@ -26,6 +27,8 @@ class Hub:
         next_tick = time.monotonic()
         while True:
             frame = self.source.read()
+            if self.extras is not None:
+                frame.update(self.extras.snapshot())
             self.latest = frame
             if self.clients:
                 await self._broadcast(json.dumps(frame, separators=(",", ":")))

@@ -23,4 +23,32 @@ class MockSource:
             pressure.append(27.5 + 1.2 * math.sin(t / 7 + i))
             temp.append(85 + 15 * math.sin(t / 5 + i * 0.7))
         flag = ("none", "yellow", "none", "blue")[int(t / 5) % 4]  # cycles every 5 s
-        return telemetry_frame(self._seq, "live", pressure, temp, flag)
+        env = (24 + math.sin(t / 30), 31 + math.sin(t / 30))
+        return telemetry_frame(self._seq, "live", pressure, temp, flag, env)
+
+
+class MockLaps:
+    """Fake 90 s lap with sector splits, a best lap and a wobbling delta."""
+    LAP_S = 90.0
+    SECTORS_MS = [29_000, 31_500, 28_300]  # best lap = 88 800 ms
+
+    def __init__(self) -> None:
+        self._t0 = time.monotonic()
+
+    def snapshot(self) -> dict:
+        t = time.monotonic() - self._t0
+        n, into = int(t // self.LAP_S), (t % self.LAP_S) * 1000
+        splits, acc = [], 0
+        for s in self.SECTORS_MS[:2]:
+            splits.append(int(s * 1.01) if into >= acc + s * 1.01 else None)
+            acc += s * 1.01
+        best = {"ms": sum(self.SECTORS_MS), "splits": list(self.SECTORS_MS), "invalid": False}
+        last = {"ms": 89_950, "splits": [29_200, 31_900, 28_850], "invalid": False}
+        return {"laps": {
+            "delta_ms": int(400 * math.sin(t / 4)),
+            "number": n,
+            "current": {"ms": int(into), "splits": splits + [None], "invalid": False},
+            "last": last if n else None,
+            "best": best,
+            "session_best": {"ms": 88_100, "splits": [28_700, 31_200, 28_200], "invalid": False},
+        }}
