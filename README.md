@@ -4,7 +4,7 @@ Live telemetry dashboard for **Assetto Corsa Competizione**. A server on the
 Windows gaming PC reads ACC telemetry and streams it over the LAN to a native
 Android app, which finds the PC automatically.
 
-> Status: server milestones 1-4 implemented (tyre temps/pressures, mock mode, 30 Hz WebSocket, discovery). Untested against real ACC and Android yet.
+> Status: server and Android app both work end to end with the mock source (discovery, 30 Hz stream, tyre cards, flag banner). Not yet verified against real ACC.
 
 ## Decisions
 
@@ -90,6 +90,8 @@ AccClientServerAndroidWindows/
 - Authentication: open on the LAN for now; a pairing token can come later.
 
 ## Development
+
+Android: open `android/` in Android Studio, plug in the phone (USB debugging on) and press Run. Colour thresholds live at the top of `ui/DashboardScreen.kt`.
 
 ```powershell
 cd server
