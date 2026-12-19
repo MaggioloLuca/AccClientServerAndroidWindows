@@ -44,7 +44,11 @@ class MockLaps:
             acc += s * 1.01
         best = {"ms": sum(self.SECTORS_MS), "splits": list(self.SECTORS_MS), "invalid": False}
         last = {"ms": 89_950, "splits": [29_200, 31_900, 28_850], "invalid": False}
+        states = ["purple", "green", "yellow"]
+        sectors = [{"ms": s, "state": states[(n + i) % 3]} if s is not None
+                   else {"ms": None, "state": "pending"} for i, s in enumerate(splits + [None])]
         return {"laps": {
+            "sectors": sectors,
             "delta_ms": int(400 * math.sin(t / 4)),
             "number": n,
             "current": {"ms": int(into), "splits": splits + [None], "invalid": False},

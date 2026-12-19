@@ -25,6 +25,8 @@ REGISTRATION_RESULT, REALTIME_UPDATE, REALTIME_CAR_UPDATE = 1, 2, 3
 
 STALE_AFTER_S = 2.0       # drop lap data if the car stops updating
 SILENT_REREGISTER_S = 5.0  # re-register if ACC went quiet
+RESULT_HOLD_MS = 4000      # after crossing the line, keep showing the finished lap's sectors this long
+OTHER_CAR_EVERY_S = 1.0    # how often to sample other cars' laps for session-best sectors
 
 
 # ---------------------------------------------------------------- config file
@@ -101,7 +103,7 @@ def lap_to_wire(lap: dict | None) -> dict | None:
 
 def parse_realtime_update(data: bytes) -> dict:
     r = Reader(data, 1)
-    r.u16(); r.u16()                # event index, session index
+    event_index, session_index = r.u16(), r.u16()
     session_type = r.u8()
     phase = r.u8()
     r.f32(); r.f32()                # session time, session end time
@@ -114,7 +116,7 @@ def parse_realtime_update(data: bytes) -> dict:
     track = r.u8()
     r.u8(); r.u8(); r.u8()          # clouds, rain, wetness (x10)
     best = read_lap(r)
-    return {"focused": focused, "session_type": session_type, "phase": phase,
+    return {"session_key": (event_index, session_index), "focused": focused, "session_type": session_type, "phase": phase,
             "ambient_c": ambient, "track_c": track, "session_best": best}
 
 
@@ -169,6 +171,29 @@ class BroadcastClient(asyncio.DatagramProtocol):
         self.car: dict | None = None
         self._car_t = 0.0
         self._last_rx = 0.0
+        self.pb_sectors: list[int | None] = [None] * 3    # player's best time per sector
+        self.session_sectors: list[int | None] = [None] * 3  # best time per sector, any car
+        self._session_key = None
+        self._other_seen: dict[int, float] = {}
+
+    def _observe(self, lap: dict | None, personal: bool) -> None:
+        """Fold a lap's valid sector times into the best-sector trackers."""
+        if not lap or lap["invalid"]:
+            return
+        for i, t in enumerate(lap["splits"][:3]):
+            if t:
+                cur = self.session_sectors[i]
+                self.session_sectors[i] = t if cur is None else min(cur, t)
+                if personal:
+                    cur = self.pb_sectors[i]
+                    self.pb_sectors[i] = t if cur is None else min(cur, t)
+
+    def _reset_session(self) -> None:
+        self.pb_sectors = [None] * 3
+        self.session_sectors = [None] * 3
+        self.car = None
+        self.session_best = None
+        self._other_seen.clear()
 
     # --- asyncio plumbing
     def connection_made(self, transport) -> None:
@@ -189,14 +214,27 @@ class BroadcastClient(asyncio.DatagramProtocol):
     def _handle(self, data: bytes) -> None:
         kind = data[0]
         if kind == REALTIME_CAR_UPDATE:
-            # Cheap early filter: only parse the focused (player) car.
-            if parse_car_index(data) == self.focused:
+            idx = parse_car_index(data)
+            now = time.monotonic()
+            if idx == self.focused:
                 self.car = parse_car_update(data)
-                self._car_t = time.monotonic()
+                self._car_t = now
+                for lap in (self.car["current"], self.car["last"], self.car["best"]):
+                    self._observe(lap, personal=True)
+            elif self.focused >= 0 and now - self._other_seen.get(idx, 0.0) > OTHER_CAR_EVERY_S:
+                # other cars: sampled slowly, only to learn the session's best sectors
+                self._other_seen[idx] = now
+                other = parse_car_update(data)
+                self._observe(other["last"], personal=False)
+                self._observe(other["best"], personal=False)
         elif kind == REALTIME_UPDATE:
             u = parse_realtime_update(data)
+            if u["session_key"] != self._session_key:
+                self._session_key = u["session_key"]
+                self._reset_session()
             self.focused = u["focused"]
             self.session_best = u["session_best"]
+            self._observe(u["session_best"], personal=False)
             self.env = (u["ambient_c"], u["track_c"])
         elif kind == REGISTRATION_RESULT:
             r = Reader(data, 1)
@@ -228,6 +266,31 @@ class BroadcastClient(asyncio.DatagramProtocol):
                 self.transport.sendto(struct.pack("<Bi", UNREGISTER, self.connection_id), self.addr)
 
     # --- output
+    def _sectors(self, car: dict) -> list[dict]:
+        """Three boxes: pending / yellow (slower than own best) / green (own best) /
+        purple (session best). Right after the line, show the lap just finished."""
+        cur, last = car["current"], car["last"]
+        src = cur
+        if last and last["ms"] and cur["ms"] is not None and cur["ms"] < RESULT_HOLD_MS:
+            src = last
+        out = []
+        for i in range(3):
+            t = src["splits"][i] if i < len(src["splits"]) else None
+            if t is None:
+                out.append({"ms": None, "state": "pending"})
+                continue
+            sess, pb = self.session_sectors[i], self.pb_sectors[i]
+            if src["invalid"]:
+                state = "yellow"
+            elif sess is None or t <= sess:
+                state = "purple"
+            elif pb is None or t <= pb:
+                state = "green"
+            else:
+                state = "yellow"
+            out.append({"ms": t, "state": state})
+        return out
+
     def snapshot(self) -> dict:
         car = self.car
         if car is None or time.monotonic() - self._car_t > STALE_AFTER_S:
@@ -239,6 +302,7 @@ class BroadcastClient(asyncio.DatagramProtocol):
             "last": lap_to_wire(car["last"]),
             "best": lap_to_wire(car["best"]),
             "session_best": lap_to_wire(self.session_best),
+            "sectors": self._sectors(car),
         }}
 
 

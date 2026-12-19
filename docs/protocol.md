@@ -28,11 +28,13 @@
     "current":      {"ms": 45123, "splits": [29100, null, null], "invalid": false},
     "last":         {"ms": 89950, "splits": [29200, 31900, 28850], "invalid": false},
     "best":         {"ms": 88800, "splits": [29000, 31500, 28300], "invalid": false},
+    "sectors": [{"ms": 29100, "state": "purple"}, {"ms": null, "state": "pending"}, {"ms": null, "state": "pending"}],
     "session_best": {"ms": 88100, "splits": [28700, 31200, 28200], "invalid": false}
   }
   ```
   `best` is the player's best lap of the session, `session_best` the fastest lap of any car.
   `splits` are sector times in ms (null = not completed yet); any lap object may be `null`.
+  `sectors`: 3 boxes for the dashboard. `state` is `pending` | `yellow` (slower than own best sector) | `green` (own best) | `purple` (session-best sector). Best sectors are tracked per sector by the server, not per lap; right after the line the finished lap is shown for 4 s.
   `delta_ms` is the live delta to `best` (negative = faster). All times are milliseconds.
 - `status`: `live` | `paused` | `replay` | `off` (ACC not running or in menu; `tyres` is then absent).
 - `flag`: `none` | `blue` | `yellow` | `black` | `white` | `checkered` | `penalty` | `green` | `orange` (ACC graphics page).

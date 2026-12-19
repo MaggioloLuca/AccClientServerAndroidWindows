@@ -113,3 +113,30 @@ def test_read_utf16_broadcasting_json(tmp_path):
     assert bc.read_broadcasting_json(f) == data
     f.write_text(json.dumps(data), encoding="utf-8")
     assert bc.read_broadcasting_json(f) == data
+
+
+def test_sector_colours_and_session_reset():
+    c = make_client()
+    c.datagram_received(realtime_update(7), None)  # also seeds session-best sectors 28700/31200/28200
+    best = pack_lap(88800, [29000, 31500, 28300])
+    last = pack_lap(89950, [29200, 31900, 28850])
+
+    def send(cur_ms, splits, last_pkt=last):
+        cur = pack_lap(cur_ms, splits + [bc.INT_MAX] * (3 - len(splits)))
+        c.datagram_received(car_update(7, 0, best, last_pkt, cur), None)
+        return [s["state"] for s in c.snapshot()["laps"]["sectors"]]
+
+    # 10 s into the lap: S1 28 600 beats session best (28 700) -> purple; rest pending
+    assert send(10_000, [28_600]) == ["purple", "pending", "pending"]
+    # S2 31 400: slower than session (31 200), personal best is 31 500 -> green
+    assert send(40_000, [28_600, 31_400]) == ["purple", "green", "pending"]
+    # S2 32 000 would be slower than own best 31 400 -> yellow
+    assert send(40_000, [28_600, 32_000]) == ["purple", "yellow", "pending"]
+    # just after the line the finished lap's 3 sectors are held (3rd sector visible)
+    held = send(500, [], pack_lap(88_500, [28_600, 31_400, 28_500]))
+    assert held[2] in ("green", "purple", "yellow") and held[0] == "purple"
+    # a new session clears the trackers
+    new_session = realtime_update(7)
+    new_session = new_session[:1] + struct.pack("<H", 9) + new_session[3:]
+    c.datagram_received(new_session, None)
+    assert c.pb_sectors == [None] * 3 and c.snapshot() == {}
