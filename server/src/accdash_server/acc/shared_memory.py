@@ -4,6 +4,7 @@ from __future__ import annotations
 import ctypes
 import mmap
 import sys
+import time
 
 from ..core.protocol import telemetry_frame
 from . import structs
@@ -16,6 +17,9 @@ _STATUS = {
 }
 
 
+STALE_AFTER_S = 1.0  # live but physics packetId frozen this long => ACC is gone
+
+
 class SharedMemorySource:
     """Opens the ACC mappings lazily; returns an 'off' frame while ACC is absent."""
 
@@ -23,6 +27,8 @@ class SharedMemorySource:
         self._phys: mmap.mmap | None = None
         self._gfx: mmap.mmap | None = None
         self._seq = 0
+        self._last_packet = -1
+        self._last_change = time.monotonic()
 
     def _open(self) -> bool:
         if sys.platform != "win32":
@@ -57,12 +63,21 @@ class SharedMemorySource:
             self._gfx.read(ctypes.sizeof(structs.SPageFileGraphicHead))
         )
         status = _STATUS.get(gfx.status, "off")
+        if status != "live":
+            self._last_change = time.monotonic()  # paused/replay legitimately freeze packetId
         if status == "off":
             return telemetry_frame(self._seq, status, None, None)
         self._phys.seek(0)
         p = structs.SPageFilePhysics.from_buffer_copy(
             self._phys.read(ctypes.sizeof(structs.SPageFilePhysics))
         )
+        if p.packetId != self._last_packet:
+            self._last_packet = p.packetId
+            self._last_change = time.monotonic()
+        elif status == "live" and time.monotonic() - self._last_change > STALE_AFTER_S:
+            # ACC exited without clearing the mapping; our handle keeps stale data alive.
+            self.close()  # release it so a new ACC session gets a fresh mapping
+            return telemetry_frame(self._seq, "off", None, None)
         return telemetry_frame(
             self._seq, status, list(p.wheelsPressure), list(p.tyreCoreTemperature),
             structs.FLAGS.get(gfx.flag, "none"),
