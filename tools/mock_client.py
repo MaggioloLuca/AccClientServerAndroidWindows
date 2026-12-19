@@ -23,7 +23,7 @@ async def stream(url: str) -> None:
             n += 1
             if time.monotonic() - t0 >= 1:
                 age_ms = (time.time() - frame["t"]) * 1000
-                print(f"{n} msg/s  age={age_ms:.1f}ms  status={frame['status']}")
+                print(f"{n} msg/s  age={age_ms:.1f}ms  status={frame['status']}  flag={frame['flag']}")
                 for w, d in frame.get("tyres", {}).items():
                     print(f"   {w}: {d['pressure_psi']:.2f} psi  {d['core_temp_c']:.1f} C")
                 n, t0 = 0, time.monotonic()

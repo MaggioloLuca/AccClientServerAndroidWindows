@@ -37,9 +37,19 @@ class SPageFilePhysics(ctypes.Structure):
     ]
 
 
+# ACC_FLAG_TYPE values of the graphics page `flag` field
+FLAGS = {0: "none", 1: "blue", 2: "yellow", 3: "black", 4: "white",
+         5: "checkered", 6: "penalty", 7: "green", 8: "orange"}
+
+
 class SPageFileGraphicHead(ctypes.Structure):
+    """Graphics page up to `flag`. Bytes between `session` and `flag` are skipped
+    (lap-time strings, positions, car coordinates...); flag sits at byte 1224."""
     _pack_ = 4
     _fields_ = [
         ("packetId", c_int),
         ("status", c_int),
+        ("session", c_int),
+        ("_skip", ctypes.c_byte * (1224 - 12)),
+        ("flag", c_int),
     ]

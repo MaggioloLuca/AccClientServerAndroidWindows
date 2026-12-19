@@ -4,8 +4,12 @@ from fastapi.testclient import TestClient
 
 from accdash_server.acc import structs
 from accdash_server.config import Config
-from accdash_server.core.protocol import tyre_frame
+from accdash_server.core.protocol import telemetry_frame
 from accdash_server.main import create_app
+
+
+def test_graphics_flag_offset():
+    assert structs.SPageFileGraphicHead.flag.offset == 1224
 
 
 def test_struct_offsets():
@@ -14,10 +18,11 @@ def test_struct_offsets():
     assert structs.SPageFilePhysics.tyreCoreTemperature.offset == 152
 
 
-def test_tyre_frame_shape():
-    f = tyre_frame(1, "live", [27.0] * 4, [90.0] * 4)
+def test_frame_shape():
+    f = telemetry_frame(1, "live", [27.0] * 4, [90.0] * 4)
     assert f["tyres"]["FL"] == {"pressure_psi": 27.0, "core_temp_c": 90.0}
-    assert "tyres" not in tyre_frame(2, "off", None, None)
+    assert f["flag"] == "none"
+    assert "tyres" not in telemetry_frame(2, "off", None, None)
 
 
 def test_mock_websocket_stream():
@@ -26,5 +31,6 @@ def test_mock_websocket_stream():
         with client.websocket_connect("/live") as ws:
             frames = [ws.receive_json() for _ in range(3)]
         assert [f["seq"] for f in frames] == sorted(f["seq"] for f in frames)
+        assert "flag" in frames[0]
         assert frames[0]["status"] == "live" and set(frames[0]["tyres"]) == {"FL", "FR", "RL", "RR"}
         assert client.get("/api/info").json()["mock"] is True

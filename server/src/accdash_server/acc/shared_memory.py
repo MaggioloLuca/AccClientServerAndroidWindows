@@ -5,7 +5,7 @@ import ctypes
 import mmap
 import sys
 
-from ..core.protocol import tyre_frame
+from ..core.protocol import telemetry_frame
 from . import structs
 
 _STATUS = {
@@ -50,7 +50,7 @@ class SharedMemorySource:
     def read(self) -> dict:
         self._seq += 1
         if not self._open():
-            return tyre_frame(self._seq, "off", None, None)
+            return telemetry_frame(self._seq, "off", None, None)
         assert self._phys and self._gfx
         self._gfx.seek(0)
         gfx = structs.SPageFileGraphicHead.from_buffer_copy(
@@ -58,11 +58,12 @@ class SharedMemorySource:
         )
         status = _STATUS.get(gfx.status, "off")
         if status == "off":
-            return tyre_frame(self._seq, status, None, None)
+            return telemetry_frame(self._seq, status, None, None)
         self._phys.seek(0)
         p = structs.SPageFilePhysics.from_buffer_copy(
             self._phys.read(ctypes.sizeof(structs.SPageFilePhysics))
         )
-        return tyre_frame(
-            self._seq, status, list(p.wheelsPressure), list(p.tyreCoreTemperature)
+        return telemetry_frame(
+            self._seq, status, list(p.wheelsPressure), list(p.tyreCoreTemperature),
+            structs.FLAGS.get(gfx.flag, "none"),
         )

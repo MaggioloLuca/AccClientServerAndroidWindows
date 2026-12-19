@@ -15,7 +15,7 @@ Android app, which finds the PC automatically.
 | Android client | **Native app**, Kotlin + Jetpack Compose, installed on the phone (no browser/PWA) |
 | Server | Python, FastAPI + uvicorn, WebSocket stream, `zeroconf` for mDNS |
 | Discovery | mDNS service `_accdash._tcp.local.` plus UDP broadcast beacon as fallback |
-| MVP data | Live **tyre temperatures and pressures** (4 wheels) from ACC shared memory |
+| MVP data | **Deliberately minimal**: live tyre temperatures and pressures (4 wheels) plus the current flag (yellow, blue...), from ACC shared memory. A single simple screen, nothing else for now |
 | Update rate | 30 Hz |
 | Later | Broadcasting API (port 9000, `broadcasting.json` already working), standings, fuel, laps |
 | Secrets | The `broadcasting.json` connection password lives in server config only, never in this repo |

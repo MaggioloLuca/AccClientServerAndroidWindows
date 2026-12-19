@@ -10,8 +10,8 @@
 
 ```json
 {
-  "v": 1, "type": "tyres", "seq": 1042, "t": 1797682673.471,
-  "status": "live",
+  "v": 1, "type": "telemetry", "seq": 1042, "t": 1797682673.471,
+  "status": "live", "flag": "none",
   "tyres": {
     "FL": {"pressure_psi": 27.6, "core_temp_c": 88.2},
     "FR": {...}, "RL": {...}, "RR": {...}
@@ -20,6 +20,7 @@
 ```
 
 - `status`: `live` | `paused` | `replay` | `off` (ACC not running or in menu; `tyres` is then absent).
+- `flag`: `none` | `blue` | `yellow` | `black` | `white` | `checkered` | `penalty` | `green` | `orange` (ACC graphics page).
 - `t`: server Unix time in seconds; `seq` increments per frame.
 - Wheel order FL, FR, RL, RR. Pressure in PSI, temperature in Celsius (client converts units).
 

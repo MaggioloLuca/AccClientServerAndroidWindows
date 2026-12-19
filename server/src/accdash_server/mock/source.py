@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 import time
 
-from ..core.protocol import tyre_frame
+from ..core.protocol import telemetry_frame
 
 
 class MockSource:
@@ -22,4 +22,5 @@ class MockSource:
         for i in range(4):
             pressure.append(27.5 + 1.2 * math.sin(t / 7 + i))
             temp.append(85 + 15 * math.sin(t / 5 + i * 0.7))
-        return tyre_frame(self._seq, "live", pressure, temp)
+        flag = ("none", "yellow", "none", "blue")[int(t / 5) % 4]  # cycles every 5 s
+        return telemetry_frame(self._seq, "live", pressure, temp, flag)
