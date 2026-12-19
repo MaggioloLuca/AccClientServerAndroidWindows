@@ -12,6 +12,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 from .config import PROTOCOL_VERSION, Config
 from .core.hub import Hub
+from .core.theme import load_theme
 from .net.discovery import Discovery, local_ipv4_addresses
 
 
@@ -58,6 +59,10 @@ def create_app(cfg: Config) -> FastAPI:
     async def info():
         return {"name": cfg.service_name, "protocol": PROTOCOL_VERSION,
                 "rate_hz": cfg.rate_hz, "mock": cfg.mock, "clients": len(hub.clients)}
+
+    @app.get("/api/theme")
+    async def theme():
+        return load_theme()  # re-read on every request so edits apply live
 
     @app.get("/api/latest")
     async def latest():

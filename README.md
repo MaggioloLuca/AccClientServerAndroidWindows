@@ -115,5 +115,9 @@ Lap data uses ACC's Broadcasting API; host/port/password are read from your own
 `Documents\Assetto Corsa Competizione\Config\broadcasting.json` (override with
 `ACCDASH_ACC_HOST`, `ACCDASH_ACC_UDP_PORT`, `ACCDASH_ACC_PASSWORD`).
 
+Colours and ranges (flags, tyres, delta, sectors) live in `server/theme.ini`; edits show up on the
+phone within ~3 s, no rebuild. Defaults are mirrored in `android/.../model/Theme.kt`.
+Double-click `server\run_mock.bat` for fake data or `server\run_server.bat` for real ACC.
+
 Env overrides: `ACCDASH_PORT` (8765), `ACCDASH_RATE_HZ` (30), `ACCDASH_MOCK=1`.
 Protocol: [docs/protocol.md](docs/protocol.md).

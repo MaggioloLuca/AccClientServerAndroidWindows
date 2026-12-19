@@ -43,4 +43,5 @@
 
 ## REST
 - `GET /api/info`: name, protocol version, rate, mock flag, client count.
+- `GET /api/theme`: contents of `server/theme.ini` as JSON (`{section: {key: "#RRGGBB" | number}}`), re-read on every request; the app polls it every 3 s.
 - `GET /api/latest`: last frame.

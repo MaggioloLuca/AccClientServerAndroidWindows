@@ -26,45 +26,38 @@ import com.accdash.app.model.Lap
 import com.accdash.app.model.Laps
 import com.accdash.app.model.Sector
 import com.accdash.app.model.Telemetry
+import com.accdash.app.model.Theme
 import com.accdash.app.model.Tyre
 import com.accdash.app.net.Conn
 import com.accdash.app.net.UiState
 
-// Tune these to your car/compound. Pressure in PSI, temperature in Celsius.
-private const val PRESSURE_MIN_OK = 26.8
-private const val PRESSURE_MAX_OK = 27.8
-private const val PRESSURE_WARN = 1.0   // within this of the window = orange, beyond = red
-private const val TEMP_COLD = 75.0      // below = blue
-private const val TEMP_OK_MAX = 95.0    // 75..95 = green
-private const val TEMP_HOT = 105.0      // 95..105 = yellow, above = red
-
-private val Blue = Color(0xFF6FD3FF)
-private val Green = Color(0xFF5BFF6E)
-private val Yellow = Color(0xFFFFEA5F)
-private val Red = Color(0xFFFF5A5A)
-private val Purple = Color(0xFFFF55FF)
-private val Gray = Color(0xFFD9D9D9)
-private val Orange = Color(0xFFFFA726)
+// Colours and ranges come from the server's theme.ini (see model/Theme.kt for the defaults).
 private val Tabular = TextStyle(fontFeatureSettings = "tnum")
+private val FLAGS = setOf("blue", "yellow", "black", "white", "checkered", "penalty", "green", "orange")
 
-private fun tempColor(c: Double) = when {
-    c < TEMP_COLD -> Blue
-    c <= TEMP_OK_MAX -> Green
-    c <= TEMP_HOT -> Yellow
-    else -> Red
+private fun tempColor(th: Theme, c: Double) = when {
+    c < th.num("tyres.temp_cold_max") -> th.color("tyres.color_cold")
+    c <= th.num("tyres.temp_ok_max") -> th.color("tyres.color_ok")
+    c <= th.num("tyres.temp_hot_max") -> th.color("tyres.color_warm")
+    else -> th.color("tyres.color_hot")
 }
 
-private fun pressureColor(psi: Double) = when {
-    psi in PRESSURE_MIN_OK..PRESSURE_MAX_OK -> Green
-    psi in (PRESSURE_MIN_OK - PRESSURE_WARN)..(PRESSURE_MAX_OK + PRESSURE_WARN) -> Orange
-    else -> Red
+private fun pressureColor(th: Theme, psi: Double): Color {
+    val lo = th.num("tyres.pressure_min")
+    val hi = th.num("tyres.pressure_max")
+    val margin = th.num("tyres.pressure_warn_margin")
+    return when {
+        psi in lo..hi -> th.color("tyres.pressure_ok")
+        psi in (lo - margin)..(hi + margin) -> th.color("tyres.pressure_warn")
+        else -> th.color("tyres.pressure_bad")
+    }
 }
 
-private fun sectorColor(state: String) = when (state) {
-    "purple" -> Purple
-    "green" -> Green
-    "yellow" -> Yellow
-    else -> Gray
+private fun sectorColor(th: Theme, state: String) = when (state) {
+    "purple" -> th.color("sectors.session_best")
+    "green" -> th.color("sectors.personal_best")
+    "yellow" -> th.color("sectors.slower")
+    else -> th.color("sectors.pending")
 }
 
 /** 88800 -> "1:28.800"; null -> "-:--.---" */
@@ -88,7 +81,7 @@ fun DashboardScreen(state: UiState) {
                 state.conn is Conn.Searching -> Message("Searching for the ACC server…")
                 state.conn is Conn.Connecting -> Message("Connecting to ${state.conn.host}…")
                 t == null || t.status == "off" -> Message("Waiting for ACC…")
-                else -> Dashboard(t)
+                else -> Dashboard(t, state.theme)
             }
         }
     }
@@ -99,40 +92,43 @@ private fun Message(text: String) =
     Text(text, color = Color.Gray, fontSize = 24.sp, textAlign = TextAlign.Center)
 
 @Composable
-private fun Dashboard(t: Telemetry) {
+private fun Dashboard(t: Telemetry, th: Theme) {
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-        TyreGrid(t, Modifier.weight(1f))
-        RightPanel(t, Modifier.weight(1f))
+        TyreGrid(t, th, Modifier.weight(1f))
+        RightPanel(t, th, Modifier.weight(1f))
     }
 }
 
 // ---------------------------------------------------------------- tyres
 @Composable
-private fun TyreGrid(t: Telemetry, modifier: Modifier) {
+private fun TyreGrid(t: Telemetry, th: Theme, modifier: Modifier) {
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         for (row in listOf(listOf("FL", "FR"), listOf("RL", "RR"))) {
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                for (w in row) TyreCard(t.tyres[w], Modifier.weight(1f))
+                for (w in row) TyreCard(t.tyres[w], th, Modifier.weight(1f))
             }
         }
     }
 }
 
 @Composable
-private fun TyreCard(tyre: Tyre?, modifier: Modifier) {
+private fun TyreCard(tyre: Tyre?, th: Theme, modifier: Modifier) {
     Box(
-        modifier.fillMaxSize().background(tyre?.let { tempColor(it.coreTempC) } ?: Gray, RoundedCornerShape(20.dp)),
+        modifier.fillMaxSize().background(
+            tyre?.let { tempColor(th, it.coreTempC) } ?: th.color("sectors.pending"),
+            RoundedCornerShape(20.dp),
+        ),
         contentAlignment = Alignment.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
                 tyre?.let { "%.0f° C".format(it.coreTempC) } ?: "–",
-                color = Color.Black, fontSize = 48.sp, fontWeight = FontWeight.ExtraBold,
+                color = th.color("tyres.card_text"), fontSize = 48.sp, fontWeight = FontWeight.ExtraBold,
             )
             // pressure sits on a black pill so its own colour (ok / off-window) stays readable
             Text(
                 tyre?.let { "%.1f psi".format(it.pressurePsi) } ?: "–",
-                color = tyre?.let { pressureColor(it.pressurePsi) } ?: Color.Gray,
+                color = tyre?.let { pressureColor(th, it.pressurePsi) } ?: Color.Gray,
                 fontSize = 26.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 6.dp)
                     .background(Color.Black, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 3.dp),
@@ -143,19 +139,19 @@ private fun TyreCard(tyre: Tyre?, modifier: Modifier) {
 
 // ---------------------------------------------------------------- right column
 @Composable
-private fun RightPanel(t: Telemetry, modifier: Modifier) {
+private fun RightPanel(t: Telemetry, th: Theme, modifier: Modifier) {
     val laps = t.laps
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        FlagBanner(t.flag)
+        FlagBanner(t.flag, th)
         Info(t, laps, Modifier.weight(1f))
         Text(
             lapTime(laps?.current?.ms),
             color = Color.White, fontSize = 64.sp, fontWeight = FontWeight.Bold, style = Tabular,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
-        Delta(laps?.deltaMs)
+        Delta(laps?.deltaMs, th)
         Row(Modifier.fillMaxWidth().height(72.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            for (i in 0 until 3) SectorBox(laps?.sectors?.getOrNull(i), Modifier.weight(1f))
+            for (i in 0 until 3) SectorBox(laps?.sectors?.getOrNull(i), th, Modifier.weight(1f))
         }
     }
 }
@@ -176,50 +172,41 @@ private fun InfoLine(text: String) =
     Text(text, color = Color(0xFFB0B0B0), fontSize = 17.sp, style = Tabular, modifier = Modifier.padding(vertical = 2.dp))
 
 @Composable
-private fun Delta(deltaMs: Int?) {
+private fun Delta(deltaMs: Int?, th: Theme) {
     val bg = when {
-        deltaMs == null -> Gray
-        deltaMs < 0 -> Green
-        deltaMs > 0 -> Red
-        else -> Gray
+        deltaMs == null -> th.color("delta.neutral")
+        deltaMs < 0 -> th.color("delta.ahead")
+        deltaMs > 0 -> th.color("delta.behind")
+        else -> th.color("delta.neutral")
     }
     Box(Modifier.fillMaxWidth().height(84.dp).background(bg, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
         Text(
             deltaMs?.let { "%+.2f".format(it / 1000.0) } ?: "—",
-            color = Color.Black, fontSize = 54.sp, fontWeight = FontWeight.ExtraBold, style = Tabular,
+            color = th.color("delta.text"), fontSize = 54.sp, fontWeight = FontWeight.ExtraBold, style = Tabular,
         )
     }
 }
 
 @Composable
-private fun SectorBox(sector: Sector?, modifier: Modifier) {
+private fun SectorBox(sector: Sector?, th: Theme, modifier: Modifier) {
     Box(
-        modifier.fillMaxSize().background(sectorColor(sector?.state ?: "pending"), RoundedCornerShape(16.dp)),
+        modifier.fillMaxSize().background(sectorColor(th, sector?.state ?: "pending"), RoundedCornerShape(16.dp)),
         contentAlignment = Alignment.Center,
     ) {
         if (sector?.ms != null) {
-            Text(sectorTime(sector.ms), color = Color.Black, fontSize = 24.sp, fontWeight = FontWeight.Bold, style = Tabular)
+            Text(sectorTime(sector.ms), color = th.color("sectors.text"), fontSize = 24.sp, fontWeight = FontWeight.Bold, style = Tabular)
         }
     }
 }
 
 @Composable
-private fun FlagBanner(flag: String) {
-    val (bg, fg) = when (flag) {
-        "blue" -> Color(0xFF1E66F5) to Color.White
-        "yellow" -> Yellow to Color.Black
-        "black" -> Color(0xFF202020) to Color.White
-        "white" -> Color.White to Color.Black
-        "checkered" -> Color.White to Color.Black
-        "penalty" -> Color(0xFF8E24AA) to Color.White
-        "green" -> Color(0xFF2E7D32) to Color.White
-        "orange" -> Color(0xFFF57C00) to Color.Black
-        else -> Color.Transparent to Color.Transparent
-    }
+private fun FlagBanner(flag: String, th: Theme) {
+    val known = flag in FLAGS
     Box(
-        Modifier.fillMaxWidth().height(76.dp).background(bg, RoundedCornerShape(14.dp)),
+        Modifier.fillMaxWidth().height(76.dp)
+            .background(if (known) th.color("flags.${flag}_bg") else Color.Transparent, RoundedCornerShape(14.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        if (flag != "none") Text("${flag.uppercase()} FLAG", color = fg, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
+        if (known) Text("${flag.uppercase()} FLAG", color = th.color("flags.${flag}_text"), fontSize = 36.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
