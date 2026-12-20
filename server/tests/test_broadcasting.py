@@ -132,11 +132,42 @@ def test_sector_colours_and_session_reset():
     assert send(40_000, [28_600, 31_400]) == ["purple", "green", "pending"]
     # S2 32 000 would be slower than own best 31 400 -> yellow
     assert send(40_000, [28_600, 32_000]) == ["purple", "yellow", "pending"]
-    # just after the line the finished lap's 3 sectors are held (3rd sector visible)
-    held = send(500, [], pack_lap(88_500, [28_600, 31_400, 28_500]))
-    assert held[2] in ("green", "purple", "yellow") and held[0] == "purple"
     # a new session clears the trackers
     new_session = realtime_update(7)
     new_session = new_session[:1] + struct.pack("<H", 9) + new_session[3:]
     c.datagram_received(new_session, None)
     assert c.pb_sectors == [None] * 3 and c.snapshot() == {}
+
+
+def test_lap_completion_freezes_time_and_sectors_but_not_delta():
+    c = make_client()
+    c.datagram_received(realtime_update(7), None)  # session best lap 88100
+    best = pack_lap(88800, [29000, 31500, 28300])
+
+    def send(laps, cur_ms, last_ms, delta, invalid=False, best_pkt=best):
+        last = pack_lap(last_ms, [29000, 31500, last_ms - 60500], invalid)
+        cur = pack_lap(cur_ms, [bc.INT_MAX] * 3)
+        c.datagram_received(car_update(7, delta, best_pkt, last, cur, laps), None)
+        return c.snapshot()["laps"]
+
+    laps = send(4, 40_000, 89_000, 100)
+    assert laps["lap_time"] == {"ms": 40_000, "frozen": False, "state": "live"}
+    # lap counter ticks: freeze shows the finished lap, delta stays live
+    laps = send(5, 300, 88_000, -250)
+    assert laps["lap_time"] == {"ms": 88_000, "frozen": True, "state": "purple"}  # <= session best 88 100
+    assert laps["delta_ms"] == -250 and laps["sectors"][2]["ms"] == 27_500
+    assert send(5, 900, 88_500, 5)["lap_time"]["state"] == "green"   # beats own best 88 800, not session
+    assert send(5, 900, 89_500, 5)["lap_time"]["state"] == "yellow"  # slower than own best
+    assert send(5, 900, 88_000, 5, invalid=True)["lap_time"]["state"] == "invalid"
+    c._freeze_until -= 10  # freeze over: running lap time again, delta untouched
+    laps = send(5, 6_000, 88_000, 77)
+    assert laps["lap_time"] == {"ms": 6_000, "frozen": False, "state": "live"} and laps["delta_ms"] == 77
+
+
+def test_no_freeze_when_rejoining_without_completing_a_lap():
+    c = make_client()
+    c.datagram_received(realtime_update(7), None)
+    lap = pack_lap(88_000, [29_000, 31_500, 27_500])
+    cur = pack_lap(1_000, [bc.INT_MAX] * 3)
+    c.datagram_received(car_update(7, 0, lap, lap, cur, 6), None)  # first sight of the car
+    assert c.snapshot()["laps"]["lap_time"]["frozen"] is False

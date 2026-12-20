@@ -69,6 +69,7 @@ data class Theme(private val values: Map<String, String> = emptyMap()) {
             put("delta.behind", "#FF5A5A")
             put("delta.neutral", "#D9D9D9")
             put("delta.text", "#000000")
+            put("laptime.invalid", "#FF5A5A")
             put("sectors.pending", "#D9D9D9")
             put("sectors.slower", "#FFEA5F")
             put("sectors.personal_best", "#5BFF6E")

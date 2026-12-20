@@ -6,7 +6,7 @@ def test_shipped_theme_is_valid_and_complete():
     assert t["flags"]["yellow_bg"] == "#FFEA5F"
     assert t["tyres"]["temp_ok_max"] == 95.0
     assert t["sectors"]["session_best"] == "#FF55FF"
-    assert set(t) == {"flags", "tyres", "delta", "sectors"}
+    assert set(t) == {"flags", "tyres", "delta", "laptime", "sectors"}
 
 
 def test_invalid_values_dropped_and_comments_ignored(tmp_path):

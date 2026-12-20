@@ -25,7 +25,7 @@ REGISTRATION_RESULT, REALTIME_UPDATE, REALTIME_CAR_UPDATE = 1, 2, 3
 
 STALE_AFTER_S = 2.0       # drop lap data if the car stops updating
 SILENT_REREGISTER_S = 5.0  # re-register if ACC went quiet
-RESULT_HOLD_MS = 4000      # after crossing the line, keep showing the finished lap's sectors this long
+FREEZE_S = 5.0             # after a lap completes, freeze lap time + sectors this long
 OTHER_CAR_EVERY_S = 1.0    # how often to sample other cars' laps for session-best sectors
 
 
@@ -174,6 +174,8 @@ class BroadcastClient(asyncio.DatagramProtocol):
         self.pb_sectors: list[int | None] = [None] * 3    # player's best time per sector
         self.session_sectors: list[int | None] = [None] * 3  # best time per sector, any car
         self._session_key = None
+        self._laps_seen: int | None = None
+        self._freeze_until = 0.0
         self._other_seen: dict[int, float] = {}
 
     def _observe(self, lap: dict | None, personal: bool) -> None:
@@ -193,6 +195,8 @@ class BroadcastClient(asyncio.DatagramProtocol):
         self.session_sectors = [None] * 3
         self.car = None
         self.session_best = None
+        self._laps_seen = None
+        self._freeze_until = 0.0
         self._other_seen.clear()
 
     # --- asyncio plumbing
@@ -221,6 +225,10 @@ class BroadcastClient(asyncio.DatagramProtocol):
                 self._car_t = now
                 for lap in (self.car["current"], self.car["last"], self.car["best"]):
                     self._observe(lap, personal=True)
+                laps = self.car["laps"]
+                if self._laps_seen is not None and laps > self._laps_seen:
+                    self._freeze_until = now + FREEZE_S  # a lap was just completed
+                self._laps_seen = laps
             elif self.focused >= 0 and now - self._other_seen.get(idx, 0.0) > OTHER_CAR_EVERY_S:
                 # other cars: sampled slowly, only to learn the session's best sectors
                 self._other_seen[idx] = now
@@ -266,13 +274,34 @@ class BroadcastClient(asyncio.DatagramProtocol):
                 self.transport.sendto(struct.pack("<Bi", UNREGISTER, self.connection_id), self.addr)
 
     # --- output
+    def _frozen(self, car: dict) -> bool:
+        last = car["last"]
+        return time.monotonic() < self._freeze_until and bool(last and last["ms"])
+
+    def _lap_state(self, car: dict, lap: dict) -> str:
+        """Colour class of a finished lap: invalid | purple | green | yellow."""
+        if lap["invalid"]:
+            return "invalid"
+        sb = self.session_best["ms"] if self.session_best else None
+        pb = car["best"]["ms"]
+        if sb is not None and lap["ms"] <= sb:
+            return "purple"
+        if pb is None or lap["ms"] <= pb:
+            return "green"
+        return "yellow"
+
+    def _lap_time(self, car: dict) -> dict:
+        """What the big lap time shows: the running lap, or the finished lap while frozen."""
+        if self._frozen(car):
+            last = car["last"]
+            return {"ms": last["ms"], "frozen": True, "state": self._lap_state(car, last)}
+        return {"ms": car["current"]["ms"], "frozen": False, "state": "live"}
+
     def _sectors(self, car: dict) -> list[dict]:
         """Three boxes: pending / yellow (slower than own best) / green (own best) /
         purple (session best). Right after the line, show the lap just finished."""
         cur, last = car["current"], car["last"]
-        src = cur
-        if last and last["ms"] and cur["ms"] is not None and cur["ms"] < RESULT_HOLD_MS:
-            src = last
+        src = last if self._frozen(car) else cur
         out = []
         for i in range(3):
             t = src["splits"][i] if i < len(src["splits"]) else None
@@ -303,6 +332,7 @@ class BroadcastClient(asyncio.DatagramProtocol):
             "best": lap_to_wire(car["best"]),
             "session_best": lap_to_wire(self.session_best),
             "sectors": self._sectors(car),
+            "lap_time": self._lap_time(car),
         }}
 
 

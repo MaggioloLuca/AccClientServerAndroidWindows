@@ -15,8 +15,12 @@ data class Lap(val ms: Int?, val splits: List<Int?>, val invalid: Boolean)
 /** [state]: pending | yellow | green | purple (decided by the server). */
 data class Sector(val ms: Int?, val state: String)
 
+/** The big lap time: running lap, or the finished lap while [frozen] (state: live|purple|green|yellow|invalid). */
+data class LapTime(val ms: Int?, val frozen: Boolean, val state: String)
+
 data class Laps(
     val deltaMs: Int?,
+    val lapTime: LapTime?,
     val current: Lap?,
     val last: Lap?,
     val best: Lap?,
@@ -80,6 +84,9 @@ data class Telemetry(
             }
             return Laps(
                 deltaMs = o.intOrNull("delta_ms"),
+                lapTime = o.optJSONObject("lap_time")?.let {
+                    LapTime(it.intOrNull("ms"), it.optBoolean("frozen"), it.optString("state", "live"))
+                },
                 current = parseLap(o.optJSONObject("current")),
                 last = parseLap(o.optJSONObject("last")),
                 best = parseLap(o.optJSONObject("best")),

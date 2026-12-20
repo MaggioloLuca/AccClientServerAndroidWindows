@@ -35,6 +35,7 @@
   `best` is the player's best lap of the session, `session_best` the fastest lap of any car.
   `splits` are sector times in ms (null = not completed yet); any lap object may be `null`.
   `sectors`: 3 boxes for the dashboard. `state` is `pending` | `yellow` (slower than own best sector) | `green` (own best) | `purple` (session-best sector). Best sectors are tracked per sector by the server, not per lap; right after the line the finished lap is shown for 4 s.
+  `lap_time`: what the big lap time shows, `{"ms": 88000, "frozen": true, "state": "purple"}`. For 5 s after a lap is completed (the lap counter increments) it is `frozen` and shows the finished lap, with `state` = `purple` (<= fastest lap of the session) | `green` (<= your best lap) | `yellow` (slower) | `invalid`; otherwise it is the running lap with `state` `live`. `sectors` freeze the same way. `delta_ms` is never frozen.
   `delta_ms` is the live delta to `best` (negative = faster). All times are milliseconds.
 - `status`: `live` | `paused` | `replay` | `off` (ACC not running or in menu; `tyres` is then absent).
 - `flag`: `none` | `blue` | `yellow` | `black` | `white` | `checkered` | `penalty` | `green` | `orange` (ACC graphics page).

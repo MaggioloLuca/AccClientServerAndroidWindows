@@ -1,5 +1,9 @@
 package com.accdash.app.ui
 
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -58,6 +63,31 @@ private fun sectorColor(th: Theme, state: String) = when (state) {
     "green" -> th.color("sectors.personal_best")
     "yellow" -> th.color("sectors.slower")
     else -> th.color("sectors.pending")
+}
+
+/** Frozen lap time colour: same rules as the sectors, red when the lap is invalid. */
+private fun lapTimeColor(th: Theme, state: String) = when (state) {
+    "invalid" -> th.color("laptime.invalid")
+    "live" -> Color.White
+    else -> sectorColor(th, state)
+}
+
+/** 1 while off; blinks between visible and dim (about 1.2 Hz) while [active]. */
+@Composable
+private fun flashAlpha(active: Boolean): Float {
+    val transition = rememberInfiniteTransition(label = "flash")
+    val a by transition.animateFloat(
+        initialValue = 1f, targetValue = 0.12f,
+        animationSpec = infiniteRepeatable(keyframes {
+            durationMillis = 800
+            1f at 0
+            1f at 399
+            0.12f at 400
+            0.12f at 799
+        }),
+        label = "flashAlpha",
+    )
+    return if (active) a else 1f
 }
 
 /** 88800 -> "1:28.800"; null -> "-:--.---" */
@@ -144,9 +174,13 @@ private fun RightPanel(t: Telemetry, th: Theme, modifier: Modifier) {
     Column(modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         FlagBanner(t.flag, th)
         Info(t, laps, Modifier.weight(1f))
+        val lt = laps?.lapTime
+        val frozen = lt?.frozen == true
+        val flash = flashAlpha(frozen)
         Text(
-            lapTime(laps?.current?.ms),
-            color = Color.White, fontSize = 64.sp, fontWeight = FontWeight.Bold, style = Tabular,
+            lapTime(lt?.ms ?: laps?.current?.ms),
+            color = if (frozen) lapTimeColor(th, lt!!.state).copy(alpha = flash) else Color.White,
+            fontSize = 64.sp, fontWeight = FontWeight.Bold, style = Tabular,
             textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
         Delta(laps?.deltaMs, th)
