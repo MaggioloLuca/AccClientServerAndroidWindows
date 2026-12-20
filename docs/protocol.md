@@ -19,7 +19,7 @@
 }
 ```
 
-- `env` (optional): `{"air_c": 24.1, "track_c": 31.0}`, from shared memory.
+- `env` (optional): `{"air_c": 24.1, "track_c": 31.0, "grip": "optimum"}`, from shared memory. `grip` is the track grip status shown in the ACC HUD: `green` | `fast` | `optimum` | `greasy` | `damp` | `wet` | `flooded`.
 - `laps` (optional, only while ACC's Broadcasting API is connected and the player's car is updating):
   ```json
   "laps": {

@@ -6,7 +6,8 @@ import org.json.JSONObject
 
 data class Tyre(val pressurePsi: Double, val coreTempC: Double)
 
-data class Env(val airC: Double, val trackC: Double)
+/** [grip]: green | fast | optimum | greasy | damp | wet | flooded (null if unknown). */
+data class Env(val airC: Double, val trackC: Double, val grip: String?)
 
 /** One lap; times in ms, [splits] are sector times (null = not completed). */
 data class Lap(val ms: Int?, val splits: List<Int?>, val invalid: Boolean)
@@ -51,7 +52,7 @@ data class Telemetry(
                     status = o.optString("status", "off"),
                     flag = o.optString("flag", "none"),
                     tyres = tyres,
-                    env = o.optJSONObject("env")?.let { Env(it.getDouble("air_c"), it.getDouble("track_c")) },
+                    env = o.optJSONObject("env")?.let { Env(it.getDouble("air_c"), it.getDouble("track_c"), it.optString("grip").ifEmpty { null }) },
                     laps = o.optJSONObject("laps")?.let(::parseLaps),
                 )
             }

@@ -10,6 +10,7 @@ from accdash_server.main import create_app
 
 def test_graphics_flag_offset():
     assert structs.SPageFileGraphicHead.flag.offset == 1224
+    assert structs.SPageFileGraphicHead.trackGripStatus.offset == 1556
 
 
 def test_struct_offsets():
@@ -22,6 +23,10 @@ def test_frame_shape():
     f = telemetry_frame(1, "live", [27.0] * 4, [90.0] * 4)
     assert f["tyres"]["FL"] == {"pressure_psi": 27.0, "core_temp_c": 90.0}
     assert f["flag"] == "none"
+    g = telemetry_frame(3, "live", [27.0] * 4, [90.0] * 4, "none", (24.0, 31.0, "optimum"))
+    assert g["env"] == {"air_c": 24.0, "track_c": 31.0, "grip": "optimum"}
+    assert "grip" not in telemetry_frame(4, "live", None, None, "none", (24.0, 31.0, None))["env"]
+    assert structs.GRIP_STATUS[2] == "optimum"
     assert "tyres" not in telemetry_frame(2, "off", None, None)
 
 

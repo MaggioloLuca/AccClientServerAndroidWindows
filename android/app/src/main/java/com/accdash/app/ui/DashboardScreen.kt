@@ -160,7 +160,8 @@ private fun RightPanel(t: Telemetry, th: Theme, modifier: Modifier) {
 private fun Info(t: Telemetry, laps: Laps?, modifier: Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         t.env?.let {
-            InfoLine("AIR %.0f°   TRACK %.0f°".format(it.airC, it.trackC))
+            val grip = it.grip?.let { g -> "   " + g.uppercase() } ?: ""
+            InfoLine("AT %.0f°   TR %.0f°%s".format(it.airC, it.trackC, grip))
         }
         laps?.best?.let { InfoLine("PB   ${lapTime(it.ms)}    ${splitsText(it)}") }
         laps?.sessionBest?.let { InfoLine("FASTEST   ${lapTime(it.ms)}    ${splitsText(it)}") }

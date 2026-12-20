@@ -23,7 +23,7 @@ class MockSource:
             pressure.append(27.5 + 1.2 * math.sin(t / 7 + i))
             temp.append(85 + 15 * math.sin(t / 5 + i * 0.7))
         flag = ("none", "yellow", "none", "blue")[int(t / 5) % 4]  # cycles every 5 s
-        env = (24 + math.sin(t / 30), 31 + math.sin(t / 30))
+        env = (24 + math.sin(t / 30), 31 + math.sin(t / 30), ("green", "fast", "optimum", "greasy", "damp", "wet", "flooded")[int(t / 4) % 7])
         return telemetry_frame(self._seq, "live", pressure, temp, flag, env)
 
 

@@ -66,7 +66,7 @@ AccClientServerAndroidWindows/
 └── tools/                 # mock_client.py, session recorder
 ```
 
-> **Not yet tested against real ACC:** ambient/track temperature (`env`) and lap data
+> **Not yet tested against real ACC:** ambient/track temperature and grip status (`env`) and lap data
 > (`laps`: current/last/best/session-best with sector splits, delta). They are covered by
 > unit tests built from the documented protocol only. Verify with `tools/acc_probe.py`
 > while driving, and compare with the in-game HUD. Sector colours (purple = session-best sector, green = own best, yellow = slower) are also unverified.
