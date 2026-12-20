@@ -96,7 +96,14 @@ AccClientServerAndroidWindows/
 
 ## Development
 
-Android: open `android/` in Android Studio, plug in the phone (USB debugging on) and press Run. Colour thresholds live at the top of `ui/DashboardScreen.kt`.
+Android release build (standalone app, no debugger or USB needed afterwards):
+`android\gradlew assembleRelease` (use Android Studio's JDK as `JAVA_HOME`), then install
+`android/app/build/outputs/apk/release/app-release.apk` with `adb install -r`. Signing uses
+`android/keystore.properties` + the keystore in `%USERPROFILE%\.accdash\` (both git-ignored,
+**back them up**: a different key forces an uninstall before updating). R8 shrinking is disabled
+because the shrunk release crashed at launch.
+
+Android (development): open `android/` in Android Studio, plug in the phone (USB debugging on) and press Run. Colour thresholds live at the top of `ui/DashboardScreen.kt`.
 
 ```powershell
 cd server
